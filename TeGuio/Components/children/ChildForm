@@ -1,0 +1,272 @@
+
+import React, { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Plus, X, Save, Upload, UserCircle } from "lucide-react";
+import { UploadFile } from "@/integrations/Core";
+import ThemeSelector from "./ThemeSelector";
+
+export default function ChildForm({ initialData = {}, onSubmit, isEditing = false }) {
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    name: "",
+    age: "",
+    birth_date: "",
+    diagnosis: "",
+    comorbidities: [],
+    preferences: { foods: [], activities: [], dislikes: [] },
+    abilities: [],
+    communication_methods: [],
+    care_instructions: "",
+    emergency_contact: { name: "", phone: "", relationship: "" },
+    medical_info: { medications: [], allergies: [], doctor_contact: "" },
+    photo_url: "",
+    theme: "default", // Added new theme property
+    ...initialData,
+  });
+
+  const [tempInputs, setTempInputs] = useState({
+    comorbidity: "", food: "", activity: "", dislike: "",
+    ability: "", communication: "", medication: "", allergy: ""
+  });
+  const [photoFile, setPhotoFile] = useState(null);
+
+  const handleInputChange = (field, value) => {
+    const keys = field.split('.');
+    if (keys.length > 1) {
+      setFormData(prev => {
+        const newState = { ...prev };
+        let current = newState;
+        for (let i = 0; i < keys.length - 1; i++) {
+          current = current[keys[i]];
+        }
+        current[keys[keys.length - 1]] = value;
+        return newState;
+      });
+    } else {
+      setFormData(prev => ({ ...prev, [field]: value }));
+    }
+  };
+
+  const handlePhotoChange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      setPhotoFile(file);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        handleInputChange('photo_url', event.target.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const addToArray = (arrayPath, value) => {
+    if (!value.trim()) return;
+    const keys = arrayPath.split('.');
+    setFormData(prev => {
+      const newState = { ...prev };
+      let current = newState;
+      for (let i = 0; i < keys.length - 1; i++) {
+        current = current[keys[i]];
+      }
+      current[keys[keys.length - 1]].push(value.trim());
+      return newState;
+    });
+  };
+
+  const removeFromArray = (arrayPath, index) => {
+    const keys = arrayPath.split('.');
+    setFormData(prev => {
+      const newState = { ...prev };
+      let current = newState;
+      for (let i = 0; i < keys.length - 1; i++) {
+        current = current[keys[i]];
+      }
+      current[keys[keys.length - 1]].splice(index, 1);
+      return newState;
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    let finalData = { ...formData, age: parseInt(formData.age) || 0 };
+
+    try {
+      if (photoFile) {
+        const { file_url } = await UploadFile({ file: photoFile });
+        finalData.photo_url = file_url;
+      }
+      await onSubmit(finalData);
+    } catch (error) {
+      console.error('Erro ao salvar criança:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  const ArrayInput = ({ arrayPath, tempKey, placeholder, label, color = "blue" }) => {
+    const keys = arrayPath.split('.');
+    let value = formData;
+    keys.forEach(key => value = value[key]);
+
+    return (
+      <div className="space-y-3">
+        <Label className="text-sm font-medium text-slate-700">{label}</Label>
+        <div className="flex space-x-2">
+          <Input
+            placeholder={placeholder}
+            value={tempInputs[tempKey]}
+            onChange={(e) => setTempInputs(prev => ({...prev, [tempKey]: e.target.value}))}
+            onKeyPress={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addToArray(arrayPath, tempInputs[tempKey]);
+                setTempInputs(prev => ({...prev, [tempKey]: ""}));
+              }
+            }}
+            className="flex-1"
+          />
+          <Button type="button" onClick={() => { addToArray(arrayPath, tempInputs[tempKey]); setTempInputs(prev => ({...prev, [tempKey]: ""})); }} variant="outline" size="icon">
+            <Plus className="w-4 h-4" />
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {value.map((item, index) => (
+            <Badge key={index} variant="secondary" className={`bg-${color}-100 text-${color}-800`}>
+              {item}
+              <button type="button" onClick={() => removeFromArray(arrayPath, index)} className="ml-2 hover:text-red-600">
+                <X className="w-3 h-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      </div>
+    );
+  };
+  
+  return (
+    <form onSubmit={handleSubmit}>
+      <div className="space-y-8">
+        <Card className="glass-effect border-0 shadow-lg">
+          <CardHeader>
+            <CardTitle className="text-xl font-bold text-slate-800">Foto e Informações Básicas</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="flex items-center space-x-6">
+              {formData.photo_url ? (
+                <img src={formData.photo_url} alt="Foto da criança" className="w-24 h-24 rounded-full object-cover" />
+              ) : (
+                <UserCircle className="w-24 h-24 text-slate-300" />
+              )}
+              <div>
+                <Label htmlFor="photo" className="text-sm font-medium text-slate-700">Foto da Criança</Label>
+                <div className="mt-1 flex items-center">
+                  <Button type="button" variant="outline" onClick={() => document.getElementById('photo-upload').click()}>
+                    <Upload className="w-4 h-4 mr-2" />
+                    {isEditing ? 'Alterar Foto' : 'Carregar Foto'}
+                  </Button>
+                  <input id="photo-upload" type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                </div>
+                <p className="text-xs text-slate-500 mt-1">PNG, JPG, GIF até 10MB</p>
+              </div>
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <Label htmlFor="name" className="text-sm font-medium text-slate-700">Nome completo *</Label>
+                  <Input id="name" required value={formData.name} onChange={(e) => handleInputChange('name', e.target.value)} className="mt-1"/>
+                </div>
+                <div>
+                  <Label htmlFor="age" className="text-sm font-medium text-slate-700">Idade *</Label>
+                  <Input id="age" type="number" required value={formData.age} onChange={(e) => handleInputChange('age', e.target.value)} className="mt-1"/>
+                </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <Label htmlFor="birth_date" className="text-sm font-medium text-slate-700">Data de nascimento</Label>
+                  <Input id="birth_date" type="date" value={formData.birth_date} onChange={(e) => handleInputChange('birth_date', e.target.value)} className="mt-1"/>
+                </div>
+                <div>
+                  <Label htmlFor="diagnosis" className="text-sm font-medium text-slate-700">Diagnóstico</Label>
+                  <Input id="diagnosis" placeholder="Ex: TEA, Síndrome de Asperger" value={formData.diagnosis} onChange={(e) => handleInputChange('diagnosis', e.target.value)} className="mt-1"/>
+                </div>
+            </div>
+            <ArrayInput arrayPath="comorbidities" tempKey="comorbidity" placeholder="Ex: TDAH, Ansiedade" label="Comorbidades" color="red"/>
+            <ArrayInput arrayPath="abilities" tempKey="ability" placeholder="Ex: Desenhar, Matemática" label="Habilidades Especiais" color="green"/>
+            <ArrayInput arrayPath="communication_methods" tempKey="communication" placeholder="Ex: Verbal, LIBRAS, PECS" label="Formas de Comunicação" color="purple"/>
+            
+            <ThemeSelector 
+              selectedTheme={formData.theme} 
+              onThemeChange={(theme) => handleInputChange('theme', theme)} 
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="glass-effect border-0 shadow-lg">
+          <CardHeader><CardTitle className="text-xl font-bold text-slate-800">Preferências</CardTitle></CardHeader>
+          <CardContent className="space-y-6">
+            <ArrayInput arrayPath="preferences.foods" tempKey="food" placeholder="Ex: Pizza, Macarrão" label="Comidas Favoritas" color="yellow" />
+            <ArrayInput arrayPath="preferences.activities" tempKey="activity" placeholder="Ex: Brincar no parque, Desenhar" label="Atividades Favoritas" color="blue"/>
+            <ArrayInput arrayPath="preferences.dislikes" tempKey="dislike" placeholder="Ex: Ruídos altos, Multidões" label="Não Gosta" color="red" />
+          </CardContent>
+        </Card>
+
+        <Card className="glass-effect border-0 shadow-lg">
+          <CardHeader><CardTitle className="text-xl font-bold text-slate-800">Cuidados e Orientações</CardTitle></CardHeader>
+          <CardContent>
+            <Label htmlFor="care_instructions" className="text-sm font-medium text-slate-700">Instruções de Cuidado</Label>
+            <Textarea id="care_instructions" placeholder="Descreva orientações específicas..." value={formData.care_instructions} onChange={(e) => handleInputChange('care_instructions', e.target.value)} className="mt-1 min-h-[100px]"/>
+          </CardContent>
+        </Card>
+
+        <Card className="glass-effect border-0 shadow-lg">
+            <CardHeader><CardTitle className="text-xl font-bold text-slate-800">Contato de Emergência</CardTitle></CardHeader>
+            <CardContent className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <Label htmlFor="emergency_name" className="text-sm font-medium text-slate-700">Nome do contato</Label>
+                    <Input id="emergency_name" value={formData.emergency_contact.name} onChange={(e) => handleInputChange('emergency_contact.name', e.target.value)} className="mt-1"/>
+                  </div>
+                  <div>
+                    <Label htmlFor="emergency_phone" className="text-sm font-medium text-slate-700">Telefone</Label>
+                    <Input id="emergency_phone" type="tel" value={formData.emergency_contact.phone} onChange={(e) => handleInputChange('emergency_contact.phone', e.target.value)} className="mt-1"/>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="emergency_relationship" className="text-sm font-medium text-slate-700">Grau de parentesco</Label>
+                  <Input id="emergency_relationship" placeholder="Ex: Mãe, Pai, Avó" value={formData.emergency_contact.relationship} onChange={(e) => handleInputChange('emergency_contact.relationship', e.target.value)} className="mt-1"/>
+                </div>
+            </CardContent>
+        </Card>
+
+        <Card className="glass-effect border-0 shadow-lg">
+            <CardHeader><CardTitle className="text-xl font-bold text-slate-800">Informações Médicas</CardTitle></CardHeader>
+            <CardContent className="space-y-6">
+                <ArrayInput arrayPath="medical_info.medications" tempKey="medication" placeholder="Ex: Ritalina 10mg" label="Medicações" color="blue" />
+                <ArrayInput arrayPath="medical_info.allergies" tempKey="allergy" placeholder="Ex: Amendoim, Lactose" label="Alergias" color="red" />
+                <div>
+                  <Label htmlFor="doctor_contact" className="text-sm font-medium text-slate-700">Contato do Médico</Label>
+                  <Input id="doctor_contact" placeholder="Nome e telefone do médico" value={formData.medical_info.doctor_contact} onChange={(e) => handleInputChange('medical_info.doctor_contact', e.target.value)} className="mt-1"/>
+                </div>
+            </CardContent>
+        </Card>
+
+        <div className="flex justify-end pt-4">
+          <Button type="submit" disabled={loading} className="bg-blue-600 hover:bg-blue-700">
+            {loading ? (
+              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
+            ) : (
+              <Save className="w-4 h-4 mr-2" />
+            )}
+            {isEditing ? 'Salvar Alterações' : 'Salvar Perfil'}
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}

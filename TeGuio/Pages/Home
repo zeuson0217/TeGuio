@@ -1,0 +1,115 @@
+import React from 'react';
+import { Button } from '@/components/ui/button';
+import { User } from '@/entities/User';
+import { ShieldCheck, CalendarHeart, QrCode, BookHeart } from 'lucide-react';
+
+export default function Home() {
+  const handleLogin = async () => {
+    await User.login();
+  };
+
+  const features = [
+    {
+      icon: <ShieldCheck className="w-10 h-10 text-blue-600" />,
+      title: 'Perfil Centralizado e Seguro',
+      description: 'Crie um perfil completo com informações vitais, preferências e orientações de cuidado, acessível de forma segura.',
+    },
+    {
+      icon: <QrCode className="w-10 h-10 text-green-600" />,
+      title: 'QR Code de Acesso Rápido',
+      description: 'Gere um QR Code para pulseiras ou materiais, permitindo que cuidadores e educadores acessem informações essenciais instantaneamente.',
+    },
+    {
+      icon: <BookHeart className="w-10 h-10 text-purple-600" />,
+      title: 'Diário de Evolução',
+      description: 'Educadores e terapeutas podem registrar o progresso da criança em um diário compartilhado, mantendo os pais sempre atualizados.',
+    },
+    {
+      icon: <CalendarHeart className="w-10 h-10 text-red-600" />,
+      title: 'Agenda Virtual Integrada',
+      description: 'Organize terapias, consultas e atividades em uma agenda clara e interativa, visível para todos os envolvidos no cuidado.',
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 text-slate-800">
+      {/* Header */}
+      <header className="p-4 flex justify-between items-center max-w-7xl mx-auto">
+        <div className="flex items-center space-x-3">
+          <img
+            src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png"
+            alt="TeGuio Logo"
+            className="w-12 h-12"
+          />
+          <span className="text-2xl font-bold">TeGuio</span>
+        </div>
+        <div className="space-x-2">
+          <Button variant="ghost" onClick={handleLogin}>
+            Entrar
+          </Button>
+          <Button onClick={handleLogin} className="bg-blue-600 hover:bg-blue-700">
+            Cadastrar
+          </Button>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <main className="max-w-7xl mx-auto px-4 py-16 md:py-24 text-center">
+        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight mb-6">
+          Cuidado e Conexão para Crianças no Espectro Autista
+        </h1>
+        <p className="text-lg md:text-xl text-slate-600 max-w-3xl mx-auto mb-10">
+          O TeGuio é uma plataforma digital que centraliza informações de cuidado,
+          facilita a comunicação e acompanha a evolução da sua criança, tudo em um
+          lugar seguro e acessível.
+        </p>
+        <Button size="lg" onClick={handleLogin} className="bg-blue-600 hover:bg-blue-700 text-lg px-8 py-6 rounded-full shadow-lg">
+          Comece a usar gratuitamente
+        </Button>
+        <div className="mt-12 flex justify-center">
+          <img
+            src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png"
+            alt="TeGuio Logo em destaque"
+            className="w-48 h-48"
+          />
+        </div>
+      </main>
+
+      {/* Features Section */}
+      <section className="bg-white py-20 md:py-28">
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl md:text-4xl font-bold">
+              Uma Ferramenta Completa para o Cuidado
+            </h2>
+            <p className="text-slate-600 mt-4 max-w-2xl mx-auto">
+              Nossos recursos foram pensados para simplificar a rotina de cuidado e
+              fortalecer a rede de apoio da criança.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+            {features.map((feature, index) => (
+              <div key={index} className="text-center p-6 bg-slate-50 rounded-2xl shadow-sm hover:shadow-lg hover:-translate-y-2 transition-all duration-300">
+                <div className="flex justify-center items-center mb-4">
+                  {feature.icon}
+                </div>
+                <h3 className="text-xl font-semibold mb-2">{feature.title}</h3>
+                <p className="text-slate-600">{feature.description}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="bg-slate-800 text-white py-12">
+        <div className="max-w-7xl mx-auto px-4 text-center">
+          <p>&copy; {new Date().getFullYear()} TeGuio. Todos os direitos reservados.</p>
+          <p className="text-sm text-slate-400 mt-2">
+            Feito com carinho para apoiar famílias e crianças.
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

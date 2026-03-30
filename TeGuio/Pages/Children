@@ -1,0 +1,203 @@
+
+import React, { useState, useEffect } from "react";
+import { Child } from "@/entities/Child";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { Plus, Users, Eye, Edit, Search, QrCode, UserCircle } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+
+export default function Children() {
+  const [children, setChildren] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+
+  useEffect(() => {
+    loadChildren();
+  }, []);
+
+  const loadChildren = async () => {
+    try {
+      const data = await Child.list('-created_date');
+      setChildren(data);
+    } catch (error) {
+      console.error('Erro ao carregar crianças:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredChildren = children.filter(child =>
+    child.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    child.diagnosis?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-slate-600">Carregando perfis...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+      <div className="max-w-7xl mx-auto p-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-bold text-slate-800 mb-2">
+              Perfis das Crianças
+            </h1>
+            <p className="text-slate-600">
+              Gerencie os perfis e informações das crianças
+            </p>
+          </div>
+          <Link to={createPageUrl("AddChild")}>
+            <Button className="bg-blue-600 hover:bg-blue-700 shadow-lg">
+              <Plus className="w-5 h-5 mr-2" />
+              Adicionar Criança
+            </Button>
+          </Link>
+        </div>
+
+        {/* Search */}
+        <div className="mb-8">
+          <div className="relative max-w-md">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-5 h-5" />
+            <Input
+              placeholder="Buscar por nome ou diagnóstico..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10 glass-effect border-0 shadow-lg"
+            />
+          </div>
+        </div>
+
+        {/* Children Grid */}
+        {filteredChildren.length === 0 ? (
+          <Card className="glass-effect border-0 shadow-lg">
+            <CardContent className="p-12 text-center">
+              <Users className="w-24 h-24 text-slate-300 mx-auto mb-6" />
+              <h3 className="text-xl font-semibold text-slate-800 mb-2">
+                {searchTerm ? "Nenhuma criança encontrada" : "Nenhuma criança cadastrada"}
+              </h3>
+              <p className="text-slate-600 mb-6">
+                {searchTerm 
+                  ? "Tente buscar por outro termo" 
+                  : "Comece cadastrando o perfil da primeira criança"
+                }
+              </p>
+              {!searchTerm && (
+                <Link to={createPageUrl("AddChild")}>
+                  <Button className="bg-blue-600 hover:bg-blue-700">
+                    <Plus className="w-5 h-5 mr-2" />
+                    Cadastrar primeira criança
+                  </Button>
+                </Link>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredChildren.map((child) => (
+              <Card key={child.id} className="glass-effect border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+                <CardHeader className="pb-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      {child.photo_url ? (
+                        <img src={child.photo_url} alt={child.name} className="w-12 h-12 rounded-full object-cover"/>
+                      ) : (
+                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full flex items-center justify-center text-white font-bold text-lg">
+                          {child.name[0].toUpperCase()}
+                        </div>
+                      )}
+                      <div>
+                        <CardTitle className="text-lg font-bold text-slate-800">
+                          {child.name}
+                        </CardTitle>
+                        <p className="text-sm text-slate-600">{child.age} anos</p>
+                      </div>
+                    </div>
+                    <Link to={createPageUrl(`QRCode?id=${child.id}`)}>
+                      <Button variant="outline" size="icon" className="hover:bg-blue-50">
+                        <QrCode className="w-4 h-4" />
+                      </Button>
+                    </Link>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {child.diagnosis && (
+                      <div>
+                        <p className="text-sm text-slate-600 mb-1">Diagnóstico:</p>
+                        <Badge variant="secondary" className="bg-blue-100 text-blue-800">
+                          {child.diagnosis}
+                        </Badge>
+                      </div>
+                    )}
+                    
+                    {child.comorbidities && child.comorbidities.length > 0 && (
+                      <div>
+                        <p className="text-sm text-slate-600 mb-2">Comorbidades:</p>
+                        <div className="flex flex-wrap gap-1">
+                          {child.comorbidities.slice(0, 2).map((comorbidity, index) => (
+                            <Badge key={index} variant="outline" className="text-xs">
+                              {comorbidity}
+                            </Badge>
+                          ))}
+                          {child.comorbidities.length > 2 && (
+                            <Badge variant="outline" className="text-xs">
+                              +{child.comorbidities.length - 2} mais
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {child.abilities && child.abilities.length > 0 && (
+                      <div>
+                        <p className="text-sm text-slate-600 mb-2">Habilidades:</p>
+                        <div className="flex flex-wrap gap-1">
+                          {child.abilities.slice(0, 2).map((ability, index) => (
+                            <Badge key={index} variant="secondary" className="text-xs bg-green-100 text-green-800">
+                              {ability}
+                            </Badge>
+                          ))}
+                          {child.abilities.length > 2 && (
+                            <Badge variant="secondary" className="text-xs bg-green-100 text-green-800">
+                              +{child.abilities.length - 2} mais
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="flex space-x-2 mt-6 pt-4 border-t border-slate-200">
+                    <Link to={createPageUrl(`ChildProfile?id=${child.id}`)} className="flex-1">
+                      <Button variant="outline" className="w-full hover:bg-blue-50">
+                        <Eye className="w-4 h-4 mr-2" />
+                        Ver Perfil
+                      </Button>
+                    </Link>
+                    <Link to={createPageUrl(`EditChild?id=${child.id}`)}>
+                      <Button variant="outline" size="icon" className="hover:bg-slate-100">
+                        <Edit className="w-4 h-4" />
+                      </Button>
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

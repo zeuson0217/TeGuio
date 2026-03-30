@@ -1,0 +1,281 @@
+import React, { useState, useEffect } from "react";
+import { Child } from "@/entities/Child";
+import { Appointment } from "@/entities/Appointment";
+import { User } from "@/entities/User";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Link } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import {
+  Plus,
+  Calendar,
+  Users,
+  Heart,
+  Clock,
+  Star,
+  AlertCircle,
+  Sparkles
+} from "lucide-react";
+import { format, isToday, isTomorrow, parseISO } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+export default function Dashboard() {
+  const [children, setChildren] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const currentUser = await User.me();
+        setUser(currentUser);
+
+        const childrenData = await Child.list('-created_date');
+        setChildren(childrenData);
+
+        const appointmentsData = await Appointment.list('-date', 5);
+        setAppointments(appointmentsData);
+      } catch (error) {
+        console.error('Erro ao carregar dados:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadData();
+  }, []);
+
+  const getUpcomingAppointments = () => {
+    const now = new Date();
+    return appointments.filter(apt => {
+      const aptDate = parseISO(apt.date);
+      return aptDate >= now && !apt.completed;
+    }).slice(0, 3);
+  };
+
+  const getTimeOfDay = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Bom dia";
+    if (hour < 18) return "Boa tarde";
+    return "Boa noite";
+  };
+
+  const formatAppointmentDate = (dateString) => {
+    const date = parseISO(dateString);
+    if (isToday(date)) return "Hoje";
+    if (isTomorrow(date)) return "Amanhã";
+    return format(date, "dd 'de' MMMM", { locale: ptBR });
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <img
+            src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png"
+            alt="TeGuio Logo"
+            className="w-16 h-16 mx-auto mb-4 animate-pulse"
+          />
+          <p className="text-slate-600">Carregando...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+      <div className="max-w-7xl mx-auto p-6">
+        {/* Header */}
+        <div className="mb-8">
+          <div className="flex items-center gap-4 mb-4">
+            <img
+              src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png"
+              alt="TeGuio Logo"
+              className="w-12 h-12"
+            />
+            <div>
+              <h1 className="text-3xl md:text-4xl font-bold text-slate-800">
+                {getTimeOfDay()}, {user?.full_name?.split(' ')[0]}!
+              </h1>
+              <p className="text-slate-600 text-lg">
+                Vamos cuidar das pessoas que mais amamos
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Stats */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+          <Card className="glass-effect border-0 shadow-lg">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-slate-600 mb-1">Crianças cadastradas</p>
+                  <p className="text-3xl font-bold text-slate-800">{children.length}</p>
+                </div>
+                <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
+                  <Users className="w-6 h-6 text-blue-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-effect border-0 shadow-lg">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-slate-600 mb-1">Próximos compromissos</p>
+                  <p className="text-3xl font-bold text-slate-800">{getUpcomingAppointments().length}</p>
+                </div>
+                <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+                  <Calendar className="w-6 h-6 text-green-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-effect border-0 shadow-lg">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-slate-600 mb-1">Cuidado com</p>
+                  <p className="text-3xl font-bold text-slate-800">
+                    <Heart className="w-8 h-8 text-red-500 inline" />
+                  </p>
+                </div>
+                <div className="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
+                  <Sparkles className="w-6 h-6 text-red-600" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Main Content Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Children Profiles */}
+          <Card className="glass-effect border-0 shadow-lg">
+            <CardHeader className="pb-4">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <Users className="w-5 h-5" />
+                  Perfis das Crianças
+                </CardTitle>
+                <Link to={createPageUrl("Children")}>
+                  <Button size="sm" className="bg-blue-600 hover:bg-blue-700">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Adicionar
+                  </Button>
+                </Link>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {children.length === 0 ? (
+                <div className="text-center py-8">
+                  <Users className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+                  <p className="text-slate-600 mb-4">Ainda não há perfis cadastrados</p>
+                  <Link to={createPageUrl("Children")}>
+                    <Button className="bg-blue-600 hover:bg-blue-700">
+                      Cadastrar primeira criança
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {children.slice(0, 3).map((child) => (
+                    <div key={child.id} className="flex items-center space-x-4 p-4 bg-white/60 rounded-xl hover:bg-white/80 transition-colors">
+                      <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-500 rounded-full flex items-center justify-center text-white font-bold">
+                        {child.name[0].toUpperCase()}
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-slate-800">{child.name}</h3>
+                        <p className="text-sm text-slate-600">{child.age} anos</p>
+                      </div>
+                      <Link to={createPageUrl(`ChildProfile?id=${child.id}`)}>
+                        <Button variant="outline" size="sm">
+                          Ver perfil
+                        </Button>
+                      </Link>
+                    </div>
+                  ))}
+                  {children.length > 3 && (
+                    <Link to={createPageUrl("Children")} className="block text-center">
+                      <Button variant="outline" className="w-full">
+                        Ver todos ({children.length})
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Upcoming Appointments */}
+          <Card className="glass-effect border-0 shadow-lg">
+            <CardHeader className="pb-4">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <Calendar className="w-5 h-5" />
+                  Próximos Compromissos
+                </CardTitle>
+                <Link to={createPageUrl("Agenda")}>
+                  <Button size="sm" className="bg-green-600 hover:bg-green-700">
+                    <Plus className="w-4 h-4 mr-2" />
+                    Adicionar
+                  </Button>
+                </Link>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {getUpcomingAppointments().length === 0 ? (
+                <div className="text-center py-8">
+                  <Calendar className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+                  <p className="text-slate-600 mb-4">Nenhum compromisso próximo</p>
+                  <Link to={createPageUrl("Agenda")}>
+                    <Button className="bg-green-600 hover:bg-green-700">
+                      Criar compromisso
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {getUpcomingAppointments().map((appointment) => (
+                    <div key={appointment.id} className="flex items-center space-x-4 p-4 bg-white/60 rounded-xl">
+                      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
+                        appointment.type === 'medical' ? 'bg-red-100' :
+                        appointment.type === 'therapy' ? 'bg-blue-100' :
+                        appointment.type === 'activity' ? 'bg-green-100' :
+                        'bg-yellow-100'
+                      }`}>
+                        {appointment.type === 'medical' ? (
+                          <AlertCircle className="w-6 h-6 text-red-600" />
+                        ) : appointment.type === 'therapy' ? (
+                          <Heart className="w-6 h-6 text-blue-600" />
+                        ) : (
+                          <Star className="w-6 h-6 text-green-600" />
+                        )}
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-slate-800">{appointment.title}</h3>
+                        <p className="text-sm text-slate-600 flex items-center gap-1">
+                          <Clock className="w-4 h-4" />
+                          {formatAppointmentDate(appointment.date)} às {appointment.time}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  <Link to={createPageUrl("Agenda")} className="block text-center">
+                    <Button variant="outline" className="w-full">
+                      Ver agenda completa
+                    </Button>
+                  </Link>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

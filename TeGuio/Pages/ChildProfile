@@ -1,0 +1,240 @@
+
+import React, { useState, useEffect } from "react";
+import { Child } from "@/entities/Child";
+import { ProgressLog } from "@/entities/ProgressLog";
+import { User } from "@/entities/User";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { 
+  ArrowLeft, Edit, QrCode, UserCircle, Heart, Star, Brain, Phone, Plus,
+  BookOpen, Users, Activity, MessageSquare, Shield, Droplets, Save
+} from "lucide-react";
+
+export default function ChildProfile() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [child, setChild] = useState(null);
+  const [logs, setLogs] = useState([]);
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [showLogForm, setShowLogForm] = useState(false);
+  const [newLog, setNewLog] = useState({
+    author_name: "", author_role: "parent", date: new Date().toISOString().split('T')[0],
+    log_entry: "", category: "social"
+  });
+
+  const childId = new URLSearchParams(location.search).get("id");
+
+  useEffect(() => {
+    if (childId) {
+      const loadData = async () => {
+        try {
+          const [childData, logsData, currentUser] = await Promise.all([
+            Child.get(childId),
+            ProgressLog.filter({ child_id: childId }, '-date'),
+            User.me()
+          ]);
+          setChild(childData);
+          setLogs(logsData);
+          setUser(currentUser);
+          setNewLog(prev => ({...prev, author_name: currentUser.full_name}));
+        } catch (error) {
+          console.error("Erro ao carregar dados do perfil:", error);
+        } finally {
+          setLoading(false);
+        }
+      };
+      loadData();
+    }
+  }, [childId]);
+
+  const handleLogSubmit = async (e) => {
+    e.preventDefault();
+    if (!newLog.log_entry.trim()) return;
+
+    try {
+      await ProgressLog.create({
+        ...newLog,
+        child_id: childId
+      });
+      setShowLogForm(false);
+      setNewLog({
+        author_name: user.full_name, author_role: "parent", date: new Date().toISOString().split('T')[0],
+        log_entry: "", category: "social"
+      });
+      const logsData = await ProgressLog.filter({ child_id: childId }, '-date');
+      setLogs(logsData);
+    } catch (error) {
+      console.error("Erro ao salvar registro:", error);
+    }
+  };
+  
+  const InfoCard = ({ title, icon, children }) => (
+    <Card className="glass-effect border-0 shadow-lg">
+      <CardHeader>
+        <CardTitle className="text-xl font-bold text-slate-800 flex items-center gap-3">
+          {icon} {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-slate-700">{children}</CardContent>
+    </Card>
+  );
+
+  const InfoItem = ({ label, value }) => (
+    <div>
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="font-medium">{value}</p>
+    </div>
+  );
+
+  const TagList = ({ label, items, color }) => (
+    <div>
+      <p className="text-sm text-slate-500 mb-2">{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {items.map((item, index) => (
+          <Badge key={index} variant="secondary" className={`bg-${color}-100 text-${color}-800`}>{item}</Badge>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (loading) {
+    return <div className="min-h-screen flex items-center justify-center"><div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div></div>;
+  }
+
+  if (!child) {
+    return <div className="p-8 text-center">Perfil não encontrado.</div>;
+  }
+  
+  const logCategories = [
+    { value: 'social', label: 'Social', icon: Users },
+    { value: 'academic', label: 'Acadêmico', icon: BookOpen },
+    { value: 'motor_skills', label: 'Motor', icon: Activity },
+    { value: 'communication', label: 'Comunicação', icon: MessageSquare },
+    { value: 'behavioral', label: 'Comportamental', icon: Shield },
+    { value: 'daily_living', label: 'Cotidiano', icon: Heart },
+    { value: 'other', label: 'Outro', icon: Star },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+      <div className="max-w-7xl mx-auto p-6">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+          <div className="flex items-center space-x-4">
+            <Link to={createPageUrl("Children")}><Button variant="outline" size="icon"><ArrowLeft className="w-4 h-4" /></Button></Link>
+            {child.photo_url ? (
+                <img src={child.photo_url} alt={child.name} className="w-20 h-20 rounded-full object-cover shadow-lg" />
+            ) : (
+                <div className="w-20 h-20 rounded-full bg-slate-200 flex items-center justify-center">
+                    <UserCircle className="w-16 h-16 text-slate-400" />
+                </div>
+            )}
+            <div>
+              <h1 className="text-3xl md:text-4xl font-bold text-slate-800">{child.name}</h1>
+              <p className="text-slate-600">{child.age} anos | {child.diagnosis}</p>
+            </div>
+          </div>
+          <div className="flex space-x-2">
+            <Link to={createPageUrl(`QRCode?id=${child.id}`)}><Button variant="outline"><QrCode className="w-4 h-4 mr-2" /> QR Code</Button></Link>
+            <Link to={createPageUrl(`EditChild?id=${child.id}`)}><Button className="bg-blue-600 hover:bg-blue-700"><Edit className="w-4 h-4 mr-2" /> Editar</Button></Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-8">
+            <InfoCard title="Orientações e Cuidados" icon={<Heart className="text-red-500" />}>
+              <p className="whitespace-pre-wrap">{child.care_instructions || "Nenhuma orientação específica cadastrada."}</p>
+            </InfoCard>
+
+            <InfoCard title="Preferências e Habilidades" icon={<Star className="text-yellow-500" />}>
+              <TagList label="Comidas Favoritas" items={child.preferences.foods} color="yellow" />
+              <TagList label="Atividades Favoritas" items={child.preferences.activities} color="blue" />
+              <TagList label="Não Gosta" items={child.preferences.dislikes} color="red" />
+              <TagList label="Habilidades Especiais" items={child.abilities} color="green" />
+            </InfoCard>
+
+            <Card className="glass-effect border-0 shadow-lg">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-xl font-bold text-slate-800 flex items-center gap-3">
+                  <BookOpen className="text-purple-500" /> Diário de Evolução
+                </CardTitle>
+                <Button size="sm" onClick={() => setShowLogForm(!showLogForm)}>
+                  <Plus className="w-4 h-4 mr-2" /> Adicionar Registro
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {showLogForm && (
+                  <form onSubmit={handleLogSubmit} className="p-4 mb-6 bg-white/70 rounded-lg space-y-4">
+                    <Textarea placeholder="Descreva a evolução ou observação..." value={newLog.log_entry} onChange={(e) => setNewLog({...newLog, log_entry: e.target.value})} className="min-h-[100px]"/>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                       <Input type="date" value={newLog.date} onChange={(e) => setNewLog({...newLog, date: e.target.value})} />
+                       <Select value={newLog.category} onValueChange={(v) => setNewLog({...newLog, category: v})}>
+                          <SelectTrigger><SelectValue placeholder="Categoria" /></SelectTrigger>
+                          <SelectContent>{logCategories.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
+                       </Select>
+                       <Select value={newLog.author_role} onValueChange={(v) => setNewLog({...newLog, author_role: v})}>
+                          <SelectTrigger><SelectValue placeholder="Função" /></SelectTrigger>
+                          <SelectContent>
+                              <SelectItem value="parent">Pai/Mãe</SelectItem>
+                              <SelectItem value="teacher">Professor(a)</SelectItem>
+                              <SelectItem value="therapist">Terapeuta</SelectItem>
+                              <SelectItem value="other">Outro</SelectItem>
+                          </SelectContent>
+                       </Select>
+                    </div>
+                    <div className="flex justify-end">
+                      <Button type="submit"><Save className="w-4 h-4 mr-2" /> Salvar</Button>
+                    </div>
+                  </form>
+                )}
+                <div className="space-y-4">
+                  {logs.length > 0 ? logs.map(log => {
+                    const categoryInfo = logCategories.find(c => c.value === log.category);
+                    return (
+                    <div key={log.id} className="flex items-start space-x-4 p-4 bg-white/60 rounded-xl">
+                      <div className="w-12 h-12 bg-slate-100 rounded-full flex-shrink-0 flex items-center justify-center">{categoryInfo && <categoryInfo.icon className="w-6 h-6 text-slate-600" />}</div>
+                      <div>
+                        <p className="font-semibold text-slate-800">{log.log_entry}</p>
+                        <p className="text-sm text-slate-500">
+                          {log.author_name} ({log.author_role}) em {format(new Date(log.date), "dd 'de' MMMM, yyyy", { locale: ptBR })}
+                        </p>
+                      </div>
+                    </div>
+                  )}) : <p className="text-center text-slate-500 py-8">Nenhum registro no diário ainda.</p>}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="space-y-8">
+            <InfoCard title="Informações Gerais" icon={<UserCircle className="text-blue-500" />}>
+              <InfoItem label="Diagnóstico" value={child.diagnosis} />
+              <TagList label="Comorbidades" items={child.comorbidities} color="red" />
+              <TagList label="Formas de Comunicação" items={child.communication_methods} color="purple" />
+            </InfoCard>
+
+            <InfoCard title="Informações Médicas" icon={<Droplets className="text-cyan-500" />}>
+              <TagList label="Alergias" items={child.medical_info.allergies} color="red" />
+              <TagList label="Medicações" items={child.medical_info.medications} color="blue" />
+              <InfoItem label="Contato Médico" value={child.medical_info.doctor_contact} />
+            </InfoCard>
+            
+            <InfoCard title="Contato de Emergência" icon={<Phone className="text-green-500" />}>
+              <InfoItem label="Nome" value={child.emergency_contact.name} />
+              <InfoItem label="Telefone" value={child.emergency_contact.phone} />
+              <InfoItem label="Parentesco" value={child.emergency_contact.relationship} />
+            </InfoCard>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

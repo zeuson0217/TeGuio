@@ -1,0 +1,41 @@
+import React from "react";
+
+const themeMap = {
+  default: {
+    background: "bg-gradient-to-br from-slate-50 to-blue-50",
+    primary: "text-slate-800",
+    secondary: "text-slate-600",
+    accent: "bg-blue-600",
+    cardBg: "bg-white/85"
+  },
+  calm: {
+    background: "bg-gradient-to-br from-sky-50 to-cyan-100",
+    primary: "text-sky-900",
+    secondary: "text-sky-700",
+    accent: "bg-sky-600",
+    cardBg: "bg-white/80"
+  },
+  playful: {
+    background: "bg-gradient-to-br from-amber-50 to-pink-100",
+    primary: "text-rose-900",
+    secondary: "text-rose-700",
+    accent: "bg-rose-600",
+    cardBg: "bg-white/80"
+  },
+  nature: {
+    background: "bg-gradient-to-br from-emerald-50 to-lime-100",
+    primary: "text-emerald-900",
+    secondary: "text-emerald-700",
+    accent: "bg-emerald-600",
+    cardBg: "bg-white/80"
+  }
+};
+
+export function getThemeStyles(theme = "default") {
+  return themeMap[theme] || themeMap.default;
+}
+
+export function ThemeBackground({ theme = "default", children }) {
+  const styles = getThemeStyles(theme);
+  return <div className={`min-h-screen ${styles.background}`}>{children}</div>;
+}

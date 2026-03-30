@@ -1,0 +1,179 @@
+import React, { useEffect, useState } from "react";
+import { Appointment } from "@/entities/Appointment";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const defaultForm = {
+  child_id: "",
+  title: "",
+  date: "",
+  time: "",
+  type: "therapy",
+  location: "",
+  description: "",
+  completed: false
+};
+
+export default function AppointmentModal({
+  isOpen,
+  onClose,
+  children = [],
+  onSuccess,
+  appointmentToEdit = null
+}) {
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState(defaultForm);
+
+  useEffect(() => {
+    if (appointmentToEdit) {
+      setFormData({
+        ...defaultForm,
+        ...appointmentToEdit
+      });
+      return;
+    }
+
+    setFormData((prev) => ({
+      ...defaultForm,
+      child_id: children[0]?.id || "",
+      date: prev.date || new Date().toISOString().slice(0, 10)
+    }));
+  }, [appointmentToEdit, children, isOpen]);
+
+  const updateField = (field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!formData.child_id || !formData.title || !formData.date || !formData.time) {
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (appointmentToEdit?.id) {
+        await Appointment.update(appointmentToEdit.id, formData);
+      } else {
+        await Appointment.create(formData);
+      }
+      onSuccess?.();
+    } catch (error) {
+      console.error("Erro ao salvar compromisso:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => (!open ? onClose?.() : null)}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>
+            {appointmentToEdit ? "Editar Compromisso" : "Novo Compromisso"}
+          </DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label>Criança</Label>
+            <Select value={formData.child_id} onValueChange={(value) => updateField("child_id", value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione uma criança" />
+              </SelectTrigger>
+              <SelectContent>
+                {children.map((child) => (
+                  <SelectItem key={child.id} value={child.id}>
+                    {child.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="title">Título</Label>
+            <Input
+              id="title"
+              value={formData.title}
+              onChange={(event) => updateField("title", event.target.value)}
+              placeholder="Ex: Terapia ocupacional"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="date">Data</Label>
+              <Input
+                id="date"
+                type="date"
+                value={formData.date}
+                onChange={(event) => updateField("date", event.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="time">Horário</Label>
+              <Input
+                id="time"
+                type="time"
+                value={formData.time}
+                onChange={(event) => updateField("time", event.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Tipo</Label>
+            <Select value={formData.type} onValueChange={(value) => updateField("type", value)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="medical">Médico</SelectItem>
+                <SelectItem value="therapy">Terapia</SelectItem>
+                <SelectItem value="activity">Atividade</SelectItem>
+                <SelectItem value="school">Escola</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="location">Local</Label>
+            <Input
+              id="location"
+              value={formData.location}
+              onChange={(event) => updateField("location", event.target.value)}
+              placeholder="Ex: Clínica ABC"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="description">Descrição</Label>
+            <Textarea
+              id="description"
+              value={formData.description}
+              onChange={(event) => updateField("description", event.target.value)}
+              placeholder="Detalhes importantes para este compromisso..."
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading ? "Salvando..." : appointmentToEdit ? "Salvar alterações" : "Criar compromisso"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,626 @@
+
+import React, { useState, useEffect } from "react";
+import { Child } from "@/entities/Child";
+import { ProgressLog } from "@/entities/ProgressLog";
+import { Appointment } from "@/entities/Appointment";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLocation } from "react-router-dom";
+import { format, parseISO, isAfter } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { 
+  Heart, Star, Brain, Phone, Plus, BookOpen, Users, Activity, 
+  MessageSquare, Shield, Droplets, Save, UserCircle, Calendar,
+  Lock, Unlock, Eye, EyeOff, Clock, MapPin
+} from "lucide-react";
+import { ThemeBackground, getThemeStyles } from "../Components/themes/ThemeProvider";
+
+export default function PublicChildProfile() {
+  const location = useLocation();
+  const [child, setChild] = useState(null);
+  const [logs, setLogs] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showAccessDialog, setShowAccessDialog] = useState(false);
+  const [accessCode, setAccessCode] = useState("");
+  const [isEducatorAuthenticated, setIsEducatorAuthenticated] = useState(false);
+  const [educatorName, setEducatorName] = useState("");
+  const [showLogForm, setShowLogForm] = useState(false);
+  const [newLog, setNewLog] = useState({
+    author_name: "", author_role: "teacher", date: new Date().toISOString().split('T')[0],
+    log_entry: "", category: "social"
+  });
+  const [error, setError] = useState("");
+
+  const childId = new URLSearchParams(location.search).get("id");
+  const shareCode = new URLSearchParams(location.search).get("code");
+
+  useEffect(() => {
+    if (childId) {
+      loadChildData();
+    }
+  }, [childId]);
+
+  const loadChildData = async () => {
+    try {
+      const childData = await Child.get(childId);
+      
+      // Verificar se o código de compartilhamento está correto
+      if (shareCode && childData.share_code !== shareCode) {
+        setError("Código de acesso inválido");
+        setLoading(false);
+        return;
+      }
+      
+      setChild(childData);
+      
+      const [logsData, appointmentsData] = await Promise.all([
+        ProgressLog.filter({ child_id: childId }, '-date'),
+        Appointment.filter({ child_id: childId }, '-date')
+      ]);
+      
+      setLogs(logsData);
+      setAppointments(appointmentsData);
+    } catch (error) {
+      console.error("Erro ao carregar dados:", error);
+      setError("Erro ao carregar perfil da criança");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEducatorAccess = () => {
+    // Código simples para educadores: EDUC + últimos 4 dígitos do share_code
+    const correctCode = `EDUC${child.share_code.slice(-4)}`;
+    
+    if (accessCode === correctCode) {
+      setIsEducatorAuthenticated(true);
+      setShowAccessDialog(false);
+      setNewLog(prev => ({ ...prev, author_name: educatorName }));
+      setError("");
+    } else {
+      setError("Código de educador inválido");
+    }
+  };
+
+  const handleLogSubmit = async (e) => {
+    e.preventDefault();
+    if (!newLog.log_entry.trim() || !newLog.author_name.trim()) return;
+
+    try {
+      await ProgressLog.create({
+        ...newLog,
+        child_id: childId
+      });
+      
+      setShowLogForm(false);
+      setNewLog({
+        author_name: educatorName, 
+        author_role: "teacher", 
+        date: new Date().toISOString().split('T')[0],
+        log_entry: "", 
+        category: "social"
+      });
+      
+      const logsData = await ProgressLog.filter({ child_id: childId }, '-date');
+      setLogs(logsData);
+    } catch (error) {
+      console.error("Erro ao salvar registro:", error);
+    }
+  };
+
+  const getUpcomingAppointments = () => {
+    return appointments.filter(apt => {
+      if (!apt.date) return false;
+      const aptDate = parseISO(apt.date);
+      return isAfter(aptDate, new Date()) && !apt.completed;
+    }).slice(0, 5);
+  };
+
+  const formatAppointmentDate = (dateString) => {
+    try {
+      const date = parseISO(dateString);
+      return format(date, "dd 'de' MMMM, yyyy", { locale: ptBR });
+    } catch {
+      return dateString;
+    }
+  };
+
+  const logCategories = [
+    { value: 'social', label: 'Social', icon: Users },
+    { value: 'academic', label: 'Acadêmico', icon: BookOpen },
+    { value: 'motor_skills', label: 'Motor', icon: Activity },
+    { value: 'communication', label: 'Comunicação', icon: MessageSquare },
+    { value: 'behavioral', label: 'Comportamental', icon: Shield },
+    { value: 'daily_living', label: 'Cotidiano', icon: Heart },
+    { value: 'other', label: 'Outro', icon: Star },
+  ];
+
+  if (loading) {
+    return (
+      <ThemeBackground theme="default">
+        <div className="min-h-screen flex items-center justify-center">
+          <div className="text-center">
+            <img 
+              src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png" 
+              alt="TeGuio Logo" 
+              className="w-16 h-16 mx-auto mb-4 animate-pulse"
+            />
+            <p className="text-slate-600">Carregando perfil...</p>
+          </div>
+        </div>
+      </ThemeBackground>
+    );
+  }
+
+  if (error) {
+    return (
+      <ThemeBackground theme="default">
+        <div className="min-h-screen flex items-center justify-center">
+          <Card className="glass-effect border-0 shadow-lg max-w-md mx-4">
+            <CardContent className="p-8 text-center">
+              <img 
+                src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png" 
+                alt="TeGuio Logo" 
+                className="w-16 h-16 mx-auto mb-4"
+              />
+              <Lock className="w-16 h-16 text-red-500 mx-auto mb-4" />
+              <h2 className="text-xl font-bold text-slate-800 mb-2">Acesso Negado</h2>
+              <p className="text-slate-600">{error}</p>
+            </CardContent>
+          </Card>
+        </div>
+      </ThemeBackground>
+    );
+  }
+
+  if (!child) {
+    return (
+      <ThemeBackground theme="default">
+        <div className="min-h-screen flex items-center justify-center">
+          <Card className="glass-effect border-0 shadow-lg max-w-md mx-4">
+            <CardContent className="p-8 text-center">
+              <img 
+                src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png" 
+                alt="TeGuio Logo" 
+                className="w-16 h-16 mx-auto mb-4"
+              />
+              <UserCircle className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+              <h2 className="text-xl font-bold text-slate-800 mb-2">Perfil não encontrado</h2>
+              <p className="text-slate-600">O perfil solicitado não foi encontrado.</p>
+            </CardContent>
+          </Card>
+        </div>
+      </ThemeBackground>
+    );
+  }
+
+  const themeStyles = getThemeStyles(child.theme);
+
+  return (
+    <ThemeBackground theme={child.theme}>
+      <div className="max-w-7xl mx-auto p-6">
+        {/* Header with TeGuio branding */}
+        <div className="flex items-center justify-center mb-6">
+          <img 
+            src="https://qtrypzzcjebvfcihiynt.supabase.co/storage/v1/object/public/base44-prod/public/89dad5c5d_ChatGPT_Image_15_04_2025__07_43_09-removebg-preview.png" 
+            alt="TeGuio Logo" 
+            className="w-12 h-12 mr-3"
+          />
+          <h1 className={`text-2xl font-bold ${themeStyles.primary}`}>TeGuio</h1>
+        </div>
+
+        {/* Child Profile Header */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+          <div className="flex items-center space-x-4">
+            {child.photo_url ? (
+              <img src={child.photo_url} alt={child.name} className="w-20 h-20 rounded-full object-cover shadow-lg border-4 border-white" />
+            ) : (
+              <UserCircle className="w-20 h-20 text-slate-300" />
+            )}
+            <div>
+              <h1 className={`text-3xl md:text-4xl font-bold ${themeStyles.primary}`}>{child.name}</h1>
+              <p className={`${themeStyles.secondary}`}>{child.age} anos | {child.diagnosis}</p>
+              <div className="flex items-center gap-2 mt-2">
+                <Badge variant="outline" className={`${themeStyles.cardBg} ${themeStyles.primary} border-current`}>
+                  Perfil Público
+                </Badge>
+                {isEducatorAuthenticated && (
+                  <Badge variant="outline" className="bg-green-100 text-green-800">
+                    <Unlock className="w-3 h-3 mr-1" />
+                    Acesso Educador
+                  </Badge>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="flex space-x-2">
+            <Button
+              onClick={() => setShowAccessDialog(true)}
+              variant={isEducatorAuthenticated ? "outline" : "default"}
+              className={isEducatorAuthenticated ? "bg-green-50 text-green-700" : `${themeStyles.accent} hover:opacity-90 text-white`}
+            >
+              {isEducatorAuthenticated ? <Unlock className="w-4 h-4 mr-2" /> : <Lock className="w-4 h-4 mr-2" />}
+              {isEducatorAuthenticated ? "Acesso Ativo" : "Acesso Educador"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 space-y-8">
+            {/* Orientações e Cuidados */}
+            <Card className={`${themeStyles.cardBg} backdrop-blur-sm border-0 shadow-lg`}>
+              <CardHeader>
+                <CardTitle className={`text-xl font-bold ${themeStyles.primary} flex items-center gap-3`}>
+                  <Heart className={`${themeStyles.primary}`} />
+                  Orientações e Cuidados
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className={`whitespace-pre-wrap ${themeStyles.secondary}`}>
+                  {child.care_instructions || "Nenhuma orientação específica cadastrada."}
+                </p>
+              </CardContent>
+            </Card>
+
+            {/* Preferências */}
+            <Card className={`${themeStyles.cardBg} backdrop-blur-sm border-0 shadow-lg`}>
+              <CardHeader>
+                <CardTitle className={`text-xl font-bold ${themeStyles.primary} flex items-center gap-3`}>
+                  <Star className={`${themeStyles.primary}`} />
+                  Preferências e Habilidades
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className={`text-sm ${themeStyles.secondary} mb-2`}>Comidas Favoritas</p>
+                  <div className="flex flex-wrap gap-2">
+                    {child.preferences.foods?.map((food, index) => (
+                      <Badge key={index} variant="secondary" className="bg-yellow-100 text-yellow-800">
+                        {food}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className={`text-sm ${themeStyles.secondary} mb-2`}>Atividades Favoritas</p>
+                  <div className="flex flex-wrap gap-2">
+                    {child.preferences.activities?.map((activity, index) => (
+                      <Badge key={index} variant="secondary" className="bg-blue-100 text-blue-800">
+                        {activity}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className={`text-sm ${themeStyles.secondary} mb-2`}>Não Gosta</p>
+                  <div className="flex flex-wrap gap-2">
+                    {child.preferences.dislikes?.map((dislike, index) => (
+                      <Badge key={index} variant="secondary" className="bg-red-100 text-red-800">
+                        {dislike}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className={`text-sm ${themeStyles.secondary} mb-2`}>Habilidades Especiais</p>
+                  <div className="flex flex-wrap gap-2">
+                    {child.abilities?.map((ability, index) => (
+                      <Badge key={index} variant="secondary" className="bg-green-100 text-green-800">
+                        {ability}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Diário de Evolução */}
+            <Card className={`${themeStyles.cardBg} backdrop-blur-sm border-0 shadow-lg`}>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className={`text-xl font-bold ${themeStyles.primary} flex items-center gap-3`}>
+                  <BookOpen className={`${themeStyles.primary}`} />
+                  Diário de Evolução
+                </CardTitle>
+                {isEducatorAuthenticated && (
+                  <Button size="sm" onClick={() => setShowLogForm(!showLogForm)}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    Adicionar Registro
+                  </Button>
+                )}
+              </CardHeader>
+              <CardContent>
+                {showLogForm && isEducatorAuthenticated && (
+                  <form onSubmit={handleLogSubmit} className="p-4 mb-6 bg-white/60 rounded-lg space-y-4">
+                    <Textarea 
+                      placeholder="Descreva a evolução ou observação..." 
+                      value={newLog.log_entry} 
+                      onChange={(e) => setNewLog({...newLog, log_entry: e.target.value})} 
+                      className="min-h-[100px]"
+                      required
+                    />
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <Label>Data</Label>
+                        <Input 
+                          type="date" 
+                          value={newLog.date} 
+                          onChange={(e) => setNewLog({...newLog, date: e.target.value})} 
+                        />
+                      </div>
+                      <div>
+                        <Label>Categoria</Label>
+                        <Select value={newLog.category} onValueChange={(v) => setNewLog({...newLog, category: v})}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Categoria" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {logCategories.map(c => (
+                              <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label>Função</Label>
+                        <Select value={newLog.author_role} onValueChange={(v) => setNewLog({...newLog, author_role: v})}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Função" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="teacher">Professor(a)</SelectItem>
+                            <SelectItem value="therapist">Terapeuta</SelectItem>
+                            <SelectItem value="other">Outro</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <Button type="submit">
+                        <Save className="w-4 h-4 mr-2" />
+                        Salvar Registro
+                      </Button>
+                    </div>
+                  </form>
+                )}
+                
+                <div className="space-y-4">
+                  {logs.length > 0 ? logs.map(log => {
+                    const categoryInfo = logCategories.find(c => c.value === log.category);
+                    return (
+                      <div key={log.id} className="flex items-start space-x-4 p-4 bg-white/60 rounded-xl">
+                        <div className="w-12 h-12 bg-slate-100 rounded-full flex-shrink-0 flex items-center justify-center">
+                          {categoryInfo && <categoryInfo.icon className="w-6 h-6 text-slate-600" />}
+                        </div>
+                        <div className="flex-1">
+                          <p className={`font-semibold ${themeStyles.primary}`}>{log.log_entry}</p>
+                          <div className={`flex items-center gap-4 text-sm ${themeStyles.secondary} mt-1`}>
+                            <span>{log.author_name}</span>
+                            <span>•</span>
+                            <span>{log.author_role === 'teacher' ? 'Professor(a)' : log.author_role === 'therapist' ? 'Terapeuta' : 'Outro'}</span>
+                            <span>•</span>
+                            <span>{formatAppointmentDate(log.date)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }) : (
+                    <p className={`text-center ${themeStyles.secondary} py-8`}>
+                      Nenhum registro no diário ainda.
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-8">
+            {/* Informações Gerais */}
+            <Card className={`${themeStyles.cardBg} backdrop-blur-sm border-0 shadow-lg`}>
+              <CardHeader>
+                <CardTitle className={`text-xl font-bold ${themeStyles.primary} flex items-center gap-3`}>
+                  <UserCircle className={`${themeStyles.primary}`} />
+                  Informações Gerais
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className={`text-sm ${themeStyles.secondary}`}>Diagnóstico</p>
+                  <p className={`font-medium ${themeStyles.primary}`}>{child.diagnosis}</p>
+                </div>
+                {child.comorbidities && child.comorbidities.length > 0 && (
+                  <div>
+                    <p className={`text-sm ${themeStyles.secondary} mb-2`}>Comorbidades</p>
+                    <div className="flex flex-wrap gap-2">
+                      {child.comorbidities.map((item, index) => (
+                        <Badge key={index} variant="secondary" className="bg-red-100 text-red-800">
+                          {item}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {child.communication_methods && child.communication_methods.length > 0 && (
+                  <div>
+                    <p className={`text-sm ${themeStyles.secondary} mb-2`}>Formas de Comunicação</p>
+                    <div className="flex flex-wrap gap-2">
+                      {child.communication_methods.map((method, index) => (
+                        <Badge key={index} variant="secondary" className="bg-purple-100 text-purple-800">
+                          {method}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Informações Médicas */}
+            <Card className={`${themeStyles.cardBg} backdrop-blur-sm border-0 shadow-lg`}>
+              <CardHeader>
+                <CardTitle className={`text-xl font-bold ${themeStyles.primary} flex items-center gap-3`}>
+                  <Droplets className={`${themeStyles.primary}`} />
+                  Informações Médicas
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {child.medical_info?.allergies && child.medical_info.allergies.length > 0 && (
+                  <div>
+                    <p className={`text-sm ${themeStyles.secondary} mb-2`}>Alergias</p>
+                    <div className="flex flex-wrap gap-2">
+                      {child.medical_info.allergies.map((allergy, index) => (
+                        <Badge key={index} variant="secondary" className="bg-red-100 text-red-800">
+                          {allergy}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {child.medical_info?.medications && child.medical_info.medications.length > 0 && (
+                  <div>
+                    <p className={`text-sm ${themeStyles.secondary} mb-2`}>Medicações</p>
+                    <div className="flex flex-wrap gap-2">
+                      {child.medical_info.medications.map((medication, index) => (
+                        <Badge key={index} variant="secondary" className="bg-blue-100 text-blue-800">
+                          {medication}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Contato de Emergência */}
+            <Card className={`${themeStyles.cardBg} backdrop-blur-sm border-0 shadow-lg`}>
+              <CardHeader>
+                <CardTitle className={`text-xl font-bold ${themeStyles.primary} flex items-center gap-3`}>
+                  <Phone className={`${themeStyles.primary}`} />
+                  Contato de Emergência
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {child.emergency_contact?.name && (
+                  <div>
+                    <p className={`text-sm ${themeStyles.secondary}`}>Nome</p>
+                    <p className={`font-medium ${themeStyles.primary}`}>{child.emergency_contact.name}</p>
+                  </div>
+                )}
+                {child.emergency_contact?.phone && (
+                  <div>
+                    <p className={`text-sm ${themeStyles.secondary}`}>Telefone</p>
+                    <p className={`font-medium ${themeStyles.primary}`}>{child.emergency_contact.phone}</p>
+                  </div>
+                )}
+                {child.emergency_contact?.relationship && (
+                  <div>
+                    <p className={`text-sm ${themeStyles.secondary}`}>Parentesco</p>
+                    <p className={`font-medium ${themeStyles.primary}`}>{child.emergency_contact.relationship}</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Próximos Compromissos */}
+            <Card className={`${themeStyles.cardBg} backdrop-blur-sm border-0 shadow-lg`}>
+              <CardHeader>
+                <CardTitle className={`text-xl font-bold ${themeStyles.primary} flex items-center gap-3`}>
+                  <Calendar className={`${themeStyles.primary}`} />
+                  Próximos Compromissos
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {getUpcomingAppointments().length === 0 ? (
+                  <p className={`text-center ${themeStyles.secondary} py-4`}>
+                    Nenhum compromisso próximo
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {getUpcomingAppointments().map((appointment) => (
+                      <div key={appointment.id} className="p-3 bg-white/60 rounded-lg">
+                        <h4 className={`font-medium ${themeStyles.primary} text-sm mb-1`}>
+                          {appointment.title}
+                        </h4>
+                        <div className={`flex items-center text-xs ${themeStyles.secondary} gap-3`}>
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {formatAppointmentDate(appointment.date)} às {appointment.time}
+                          </span>
+                          {appointment.location && (
+                            <span className="flex items-center gap-1">
+                              <MapPin className="w-3 h-3" />
+                              {appointment.location}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+
+      {/* Dialog de Acesso do Educador */}
+      <Dialog open={showAccessDialog} onOpenChange={setShowAccessDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-slate-800 flex items-center gap-2">
+              <Lock className="w-5 h-5" />
+              Acesso para Educadores
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div>
+              <Label htmlFor="educator-name">Seu nome</Label>
+              <Input
+                id="educator-name"
+                placeholder="Digite seu nome completo"
+                value={educatorName}
+                onChange={(e) => setEducatorName(e.target.value)}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="access-code">Código de acesso</Label>
+              <Input
+                id="access-code"
+                placeholder="Digite o código fornecido pelos pais"
+                value={accessCode}
+                onChange={(e) => setAccessCode(e.target.value)}
+                className="mt-1"
+              />
+              <p className="text-xs text-slate-500 mt-1">
+                Código no formato: EDUC****
+              </p>
+            </div>
+            {error && (
+              <p className="text-sm text-red-600">{error}</p>
+            )}
+            <div className="flex justify-end space-x-3">
+              <Button variant="outline" onClick={() => setShowAccessDialog(false)}>
+                Cancelar
+              </Button>
+              <Button 
+                onClick={handleEducatorAccess}
+                disabled={!educatorName.trim() || !accessCode.trim()}
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                Acessar
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </ThemeBackground>
+  );
+}

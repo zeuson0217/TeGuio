@@ -1,0 +1,347 @@
+import React, { useState, useEffect } from "react";
+import { Appointment } from "@/entities/Appointment";
+import { Child } from "@/entities/Child";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Calendar, Plus, Clock, MapPin, User, Edit, Check, X } from "lucide-react";
+import { format, parseISO, isToday, isTomorrow, startOfWeek, endOfWeek, addWeeks, subWeeks } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import { Badge } from "@/components/ui/badge";
+import AppointmentModal from "../Components/agenda/AppointmentModal";
+
+export default function Agenda() {
+  const [appointments, setAppointments] = useState([]);
+  const [children, setChildren] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [currentWeek, setCurrentWeek] = useState(new Date());
+  const [appointmentToEdit, setAppointmentToEdit] = useState(null);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    try {
+      const [appointmentsData, childrenData] = await Promise.all([
+        Appointment.list('-date'),
+        Child.list('-created_date')
+      ]);
+      
+      setAppointments(appointmentsData);
+      setChildren(childrenData);
+    } catch (error) {
+      console.error('Erro ao carregar dados:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEditClick = (appointment) => {
+    setAppointmentToEdit(appointment);
+    setShowModal(true);
+  };
+  
+  const handleAddClick = () => {
+    setAppointmentToEdit(null);
+    setShowModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+    setAppointmentToEdit(null);
+  };
+  
+  const handleSuccess = () => {
+    handleCloseModal();
+    loadData();
+  };
+
+  const getChildName = (childId) => {
+    const child = children.find(c => c.id === childId);
+    return child ? child.name : 'Criança não encontrada';
+  };
+
+  const formatAppointmentDate = (dateString) => {
+    const date = parseISO(dateString);
+    if (isToday(date)) return "Hoje";
+    if (isTomorrow(date)) return "Amanhã";
+    return format(date, "dd 'de' MMMM", { locale: ptBR });
+  };
+
+  const getAppointmentsByWeek = () => {
+    const weekStart = startOfWeek(currentWeek, { weekStartsOn: 1 });
+    const weekEnd = endOfWeek(currentWeek, { weekStartsOn: 1 });
+    
+    return appointments.filter(apt => {
+      const aptDate = parseISO(apt.date);
+      return aptDate >= weekStart && aptDate <= weekEnd;
+    });
+  };
+
+  const getAppointmentTypeColor = (type) => {
+    switch (type) {
+      case 'medical': return 'bg-red-100 text-red-800 border-red-200';
+      case 'therapy': return 'bg-blue-100 text-blue-800 border-blue-200';
+      case 'activity': return 'bg-green-100 text-green-800 border-green-200';
+      case 'school': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      default: return 'bg-gray-100 text-gray-800 border-gray-200';
+    }
+  };
+
+  const getAppointmentTypeLabel = (type) => {
+    switch (type) {
+      case 'medical': return 'Médico';
+      case 'therapy': return 'Terapia';
+      case 'activity': return 'Atividade';
+      case 'school': return 'Escola';
+      default: return 'Outro';
+    }
+  };
+
+  const markAsCompleted = async (appointmentId) => {
+    try {
+      const appointment = appointments.find(a => a.id === appointmentId);
+      if (appointment) {
+        await Appointment.update(appointmentId, { completed: !appointment.completed });
+        loadData();
+      }
+    } catch (error) {
+      console.error('Erro ao marcar como concluído:', error);
+    }
+  };
+
+  const upcomingAppointments = appointments
+    .filter(apt => {
+      if (!apt.date) return false;
+      const aptDate = parseISO(apt.date);
+      return aptDate >= new Date() && !apt.completed;
+    })
+    .slice(0, 5);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-slate-600">Carregando agenda...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+      <div className="max-w-7xl mx-auto p-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-bold text-slate-800 mb-2">
+              Agenda Virtual
+            </h1>
+            <p className="text-slate-600">
+              Gerencie os compromissos e atividades das crianças
+            </p>
+          </div>
+          <Button 
+            onClick={handleAddClick}
+            className="bg-green-600 hover:bg-green-700 shadow-lg"
+          >
+            <Plus className="w-5 h-5 mr-2" />
+            Novo Compromisso
+          </Button>
+        </div>
+
+        {/* Week Navigation */}
+        <Card className="glass-effect border-0 shadow-lg mb-8">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <Button
+                variant="outline"
+                onClick={() => setCurrentWeek(subWeeks(currentWeek, 1))}
+              >
+                ← Semana anterior
+              </Button>
+              <h2 className="text-lg font-semibold text-slate-800 text-center">
+                {format(startOfWeek(currentWeek, { weekStartsOn: 1 }), "dd MMM", { locale: ptBR })} - {format(endOfWeek(currentWeek, { weekStartsOn: 1 }), "dd MMM yyyy", { locale: ptBR })}
+              </h2>
+              <Button
+                variant="outline"
+                onClick={() => setCurrentWeek(addWeeks(currentWeek, 1))}
+              >
+                Próxima semana →
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Appointments List */}
+          <div className="lg:col-span-2">
+            <Card className="glass-effect border-0 shadow-lg">
+              <CardHeader>
+                <CardTitle className="text-xl font-bold text-slate-800 flex items-center gap-2">
+                  <Calendar className="w-5 h-5" />
+                  Compromissos da Semana
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {getAppointmentsByWeek().length === 0 ? (
+                  <div className="text-center py-12">
+                    <Calendar className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+                    <p className="text-slate-600 mb-4">Nenhum compromisso nesta semana</p>
+                    <Button 
+                      onClick={handleAddClick}
+                      className="bg-green-600 hover:bg-green-700"
+                    >
+                      Criar primeiro compromisso
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {getAppointmentsByWeek().map((appointment) => (
+                      <div key={appointment.id} className="flex items-center justify-between p-4 bg-white/60 rounded-xl hover:bg-white/80 transition-colors">
+                        <div className="flex items-start space-x-4">
+                          <div className={`w-12 h-12 rounded-full flex-shrink-0 flex items-center justify-center ${
+                            appointment.type === 'medical' ? 'bg-red-100' :
+                            appointment.type === 'therapy' ? 'bg-blue-100' :
+                            appointment.type === 'activity' ? 'bg-green-100' :
+                            'bg-yellow-100'
+                          }`}>
+                            {appointment.type === 'medical' ? (
+                              <Plus className="w-6 h-6 text-red-600" />
+                            ) : appointment.type === 'therapy' ? (
+                              <User className="w-6 h-6 text-blue-600" />
+                            ) : (
+                              <Calendar className="w-6 h-6 text-green-600" />
+                            )}
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1 flex-wrap">
+                              <h3 className="font-semibold text-slate-800">{appointment.title}</h3>
+                              <Badge variant="outline" className={getAppointmentTypeColor(appointment.type)}>
+                                {getAppointmentTypeLabel(appointment.type)}
+                              </Badge>
+                              {appointment.completed && (
+                                <Badge variant="secondary" className="bg-green-100 text-green-800">
+                                  Concluído
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-sm text-slate-600 mb-1">
+                              <User className="w-4 h-4 inline mr-1" />
+                              {getChildName(appointment.child_id)}
+                            </p>
+                            <p className="text-sm text-slate-600 flex items-center gap-1">
+                              <Clock className="w-4 h-4" />
+                              {formatAppointmentDate(appointment.date)} às {appointment.time}
+                            </p>
+                            {appointment.location && (
+                              <p className="text-sm text-slate-600 flex items-center gap-1">
+                                <MapPin className="w-4 h-4" />
+                                {appointment.location}
+                              </p>
+                            )}
+                            {appointment.description && (
+                              <p className="text-sm text-slate-500 mt-2">{appointment.description}</p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <Button
+                            size="sm"
+                            onClick={() => markAsCompleted(appointment.id)}
+                            className={`${appointment.completed ? 'bg-gray-200 text-gray-700 hover:bg-gray-300' : 'bg-green-600 hover:bg-green-700 text-white'}`}
+                          >
+                            {appointment.completed ? <X className="w-4 h-4" /> : <Check className="w-4 h-4" />}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleEditClick(appointment)}
+                          >
+                            <Edit className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Sidebar */}
+          <div className="space-y-6">
+            <Card className="glass-effect border-0 shadow-lg">
+              <CardHeader>
+                <CardTitle className="text-lg font-bold text-slate-800">
+                  Próximos Compromissos
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {upcomingAppointments.length === 0 ? (
+                  <p className="text-center text-slate-600 py-4">
+                    Nenhum compromisso próximo
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {upcomingAppointments.map((appointment) => (
+                      <div key={appointment.id} className="p-3 bg-white/60 rounded-lg">
+                        <h4 className="font-medium text-slate-800 text-sm">
+                          {appointment.title}
+                        </h4>
+                        <p className="text-xs text-slate-600 mt-1">
+                          {formatAppointmentDate(appointment.date)} às {appointment.time}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {getChildName(appointment.child_id)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="glass-effect border-0 shadow-lg">
+              <CardHeader>
+                <CardTitle className="text-lg font-bold text-slate-800">
+                  Estatísticas
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  <div className="flex justify-between">
+                    <span className="text-sm text-slate-600">Total de compromissos</span>
+                    <span className="font-semibold text-slate-800">{appointments.length}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-sm text-slate-600">Concluídos</span>
+                    <span className="font-semibold text-green-600">
+                      {appointments.filter(apt => apt.completed).length}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-sm text-slate-600">Pendentes</span>
+                    <span className="font-semibold text-blue-600">
+                      {appointments.filter(apt => !apt.completed).length}
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+
+      <AppointmentModal
+        isOpen={showModal}
+        onClose={handleCloseModal}
+        children={children}
+        onSuccess={handleSuccess}
+        appointmentToEdit={appointmentToEdit}
+      />
+    </div>
+  );
+}

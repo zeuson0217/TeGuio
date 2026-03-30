@@ -1,0 +1,71 @@
+import React, { useState, useEffect } from "react";
+import { Child } from "@/entities/Child";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft } from "lucide-react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
+import { createPageUrl } from "@/utils";
+import ChildForm from "../Components/children/ChildForm";
+
+export default function EditChild() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [childData, setChildData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const childId = new URLSearchParams(location.search).get("id");
+
+  useEffect(() => {
+    if (childId) {
+      const fetchChildData = async () => {
+        try {
+          const data = await Child.get(childId);
+          setChildData(data);
+        } catch (error) {
+          console.error("Erro ao buscar dados da criança:", error);
+        } finally {
+          setLoading(false);
+        }
+      };
+      fetchChildData();
+    }
+  }, [childId]);
+
+  const handleSubmit = async (formData) => {
+    await Child.update(childId, formData);
+    navigate(createPageUrl(`ChildProfile?id=${childId}`));
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-slate-600">Carregando dados para edição...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+      <div className="max-w-4xl mx-auto p-6">
+        <div className="flex items-center space-x-4 mb-8">
+          <Link to={createPageUrl(`ChildProfile?id=${childId}`)}>
+            <Button variant="outline" size="icon">
+              <ArrowLeft className="w-4 h-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-3xl md:text-4xl font-bold text-slate-800">
+              Editar Perfil de {childData?.name}
+            </h1>
+            <p className="text-slate-600">
+              Atualize as informações do perfil
+            </p>
+          </div>
+        </div>
+        {childData && <ChildForm initialData={childData} onSubmit={handleSubmit} isEditing={true} />}
+      </div>
+    </div>
+  );
+}
